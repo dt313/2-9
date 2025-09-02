@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Cờ Việt Nam — Hover reveal Bác Hồ (pixel reveal)</title>
+    <style>
+      :root {
+        --flag-width: 500px;
+        --flag-height: 320px;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        margin: 0;
+        background: #222;
+        font-family: system-ui, Segoe UI, Roboto, "Helvetica Neue", Arial;
+        color: #fff;
+        overflow: hidden;
+      }
+
+      .container {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+
+      .flag-wrap {
+        position: relative;
+        width: var(--flag-width);
+        height: var(--flag-height);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+        cursor: crosshair;
+        user-select: none;
+      }
+
+      .vietnam-flag {
+        position: absolute;
+        inset: 0;
+        background: #d21b2b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .vietnam-flag::before {
+        content: "";
+        width: 40%;
+        height: 40%;
+        display: block;
+        background-image: url('data:image/svg+xml;utf8, <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><polygon points="50,5 61,39 98,39 67,59 78,93 50,72 22,93 33,59 2,39 39,39" fill="%23FFD400"/></svg>');
+        background-repeat: no-repeat;
+        background-position: center;
+        background-size: contain;
+        pointer-events: none;
+      }
+
+      canvas#reveal {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .timeline-circle {
+        position: absolute;
+        top: 42%;
+        left: 44%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+
+      .timeline-circle .event {
+        position: absolute;
+        width: 180px;
+        text-align: center;
+        font-size: 13px;
+        background: rgba(0, 0, 0, 0.6);
+        padding: 8px;
+        border-radius: 10px;
+        color: #fff;
+        pointer-events: auto;
+        transform-origin: 0 0;
+        transition: transform 0.3s, background 0.3s;
+      }
+
+      .timeline-circle .event:hover {
+        background: #ffd400;
+        color: #000;
+        transform: scale(1.2) rotate(var(--angle)) translate(var(--radius))
+          rotate(calc(-1 * var(--angle)));
+      }
+
+      .event-popup {
+        position: absolute;
+        background: rgba(0, 0, 0, 0.85);
+        color: #fff;
+        border-radius: 8px;
+        padding: 10px;
+        max-width: 220px;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.25s;
+        z-index: 1000;
+      }
+
+      .event-popup img {
+        max-width: 100%;
+        border-radius: 4px;
+        margin-bottom: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div
+        class="flag-wrap"
+        id="flagWrap"
+        aria-label="Cờ Việt Nam, hover để hiện ảnh"
+      >
+        <div class="vietnam-flag"></div>
+        <canvas id="reveal" width="500" height="320"></canvas>
+      </div>
+      <div class="timeline-circle"></div>
+    </div>
+
+    <div class="event-popup" id="popup"></div>
+
+    <script>
+      // --- PIXEL REVEAL ---
+      (function () {
+        const canvas = document.getElementById("reveal");
+        const ctx = canvas.getContext("2d");
+        const off = document.createElement("canvas");
+        const offCtx = off.getContext("2d");
+
+        function fitCanvas(c) {
+          const dpr = window.devicePixelRatio || 1;
+          const cssW = parseInt(getComputedStyle(c).width);
+          const cssH = parseInt(getComputedStyle(c).height);
+          c.width = Math.round(cssW * dpr);
+          c.height = Math.round(cssH * dpr);
+          c.style.width = cssW + "px";
+          c.style.height = cssH + "px";
+          return dpr;
+        }
+
+        let dpr = fitCanvas(canvas);
+        fitCanvas(off);
+
+        let pixelSize = 2;
+        let revealRadius = 80;
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = "./hochiminh-1589512671-6.jpg"; // đường dẫn ảnh
+        let imgData = null;
+
+        img.onload = () => {
+          const cssW = parseInt(getComputedStyle(canvas).width);
+          const cssH = parseInt(getComputedStyle(canvas).height);
+          off.width = cssW;
+          off.height = cssH;
+          offCtx.drawImage(img, 0, 0, off.width, off.height);
+          try {
+            imgData = offCtx.getImageData(0, 0, off.width, off.height);
+          } catch (e) {
+            console.warn(e);
+          }
+        };
+
+        function getMousePos(evt) {
+          const r = canvas.getBoundingClientRect();
+          const x = evt.clientX - r.left;
+          const y = evt.clientY - r.top;
+          return {
+            x: Math.max(0, Math.min(x, r.width)),
+            y: Math.max(0, Math.min(y, r.height)),
+          };
+        }
+
+        function drawReveal(cx, cy) {
+          if (!imgData) return;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const cssW = parseInt(getComputedStyle(canvas).width);
+          const cssH = parseInt(getComputedStyle(canvas).height);
+          const scaleX = canvas.width / cssW;
+          const scaleY = canvas.height / cssH;
+          for (let py = 0; py < cssH; py += pixelSize) {
+            for (let px = 0; px < cssW; px += pixelSize) {
+              const dx = px + pixelSize / 2 - cx;
+              const dy = py + pixelSize / 2 - cy;
+              const dist = Math.sqrt(dx * dx + dy * dy);
+              if (dist <= revealRadius) {
+                const sx = Math.floor(Math.max(0, Math.min(cssW - 1, px)));
+                const sy = Math.floor(Math.max(0, Math.min(cssH - 1, py)));
+                const idx = (sy * imgData.width + sx) * 4;
+                const r = imgData.data[idx];
+                const g = imgData.data[idx + 1];
+                const b = imgData.data[idx + 2];
+                const a = imgData.data[idx + 3] / 255;
+                if (a === 0) continue;
+                ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+                ctx.fillRect(
+                  Math.round(px * scaleX),
+                  Math.round(py * scaleY),
+                  Math.ceil(pixelSize * scaleX),
+                  Math.ceil(pixelSize * scaleY)
+                );
+              }
+            }
+          }
+        }
+
+        let rafId = null,
+          lastPos = null;
+        function scheduleDraw() {
+          if (!lastPos) return;
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(() => {
+            drawReveal(lastPos.x, lastPos.y);
+            rafId = null;
+          });
+        }
+
+        canvas.addEventListener("mousemove", (e) => {
+          lastPos = getMousePos(e);
+          scheduleDraw();
+        });
+        canvas.addEventListener("mouseenter", (e) => {
+          lastPos = getMousePos(e);
+          scheduleDraw();
+        });
+        canvas.addEventListener("mouseleave", (e) => {
+          lastPos = null;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        });
+        canvas.addEventListener(
+          "touchmove",
+          (e) => {
+            e.preventDefault();
+            lastPos = getMousePos(e.touches[0]);
+            scheduleDraw();
+          },
+          { passive: false }
+        );
+        canvas.addEventListener(
+          "touchstart",
+          (e) => {
+            e.preventDefault();
+            lastPos = getMousePos(e.touches[0]);
+            scheduleDraw();
+          },
+          { passive: false }
+        );
+        canvas.addEventListener(
+          "touchend",
+          (e) => {
+            e.preventDefault();
+            lastPos = null;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+          },
+          { passive: false }
+        );
+
+        window.addEventListener("resize", () => {
+          dpr = fitCanvas(canvas);
+          if (img.complete) {
+            const cssW = parseInt(getComputedStyle(canvas).width);
+            const cssH = parseInt(getComputedStyle(canvas).height);
+            off.width = cssW;
+            off.height = cssH;
+            offCtx.drawImage(img, 0, 0, off.width, off.height);
+            try {
+              imgData = offCtx.getImageData(0, 0, off.width, off.height);
+            } catch (e) {
+              console.warn(e);
+            }
+          }
+        });
+      })();
+
+      // --- TIMELINE EVENTS ---
+      const eventsData = [
+        {
+          time: "30/8/1945 (chiều)",
+          description:
+            "Tại Ngọ Môn (Huế), vua Bảo Đại đọc lời thoái vị, trao ấn và kiếm cho cách mạng. Chế độ phong kiến ở Việt Nam chính thức chấm dứt.",
+          image: "https://mediafile.qdnd.vn//images/2025/8/22/12.jpg",
+        },
+        {
+          time: "13–15/8/1945",
+          description:
+            "Hội nghị đại biểu toàn quốc của Đảng họp ở Tân Trào, kết luận thời cơ cách mạng đã chín muồi; quyết định khởi nghĩa giành chính quyền.",
+        },
+        {
+          time: "20/8/1945",
+          description:
+            "Khởi nghĩa thắng lợi ở các tỉnh lỵ Thái Nguyên, Bắc Ninh, Ninh Bình.",
+        },
+
+        {
+          time: "18/8/1945",
+          description:
+            "Nhân dân Bắc Giang, Hải Dương, Hà Tĩnh, Quảng Nam giành được chính quyền ở các tỉnh lỵ đầu tiên trong cả nước.",
+        },
+        {
+          time: "16/8/1945",
+          description:
+            "Đại hội Quốc dân tại Tân Trào do Mặt trận Việt Minh triệu tập, quyết định Tổng khởi nghĩa, thành lập Ủy ban Dân tộc giải phóng do Hồ Chí Minh làm Chủ tịch, thông qua Quốc kỳ, Quốc ca, đặt tên nước Việt Nam Dân chủ Cộng hòa.",
+        },
+        {
+          time: "Chiều 16/8/1945",
+          description:
+            "Một đơn vị Quân giải phóng do Võ Nguyên Giáp chỉ huy từ Tân Trào tiến về giải phóng thị xã Thái Nguyên, mở đầu cho Cách mạng Tháng Tám.",
+          image: "https://mediafile.qdnd.vn//images/2025/8/22/15.jpg",
+        },
+
+        {
+          time: "17/8/1945",
+          description:
+            "Tại Hà Nội, Tổng hội Viên chức chính quyền Trần Trọng Kim tổ chức mít tinh, nhưng quần chúng cách mạng chiếm diễn đàn, biến thành cuộc biểu dương lực lượng Việt Minh.",
+          image: "https://mediafile.qdnd.vn//images/2025/8/22/14.jpg",
+        },
+        {
+          time: "19/8/1945",
+          description:
+            "Hàng chục vạn quần chúng Hà Nội và vùng lân cận biểu tình, chiếm các cơ quan của chính quyền bù nhìn, chính quyền cách mạng hoàn toàn về tay nhân dân.",
+          image: "https://mediafile.qdnd.vn//images/2025/8/22/13.jpg",
+        },
+
+        {
+          time: "21/8/1945",
+          description:
+            "Khởi nghĩa lan rộng, thành công tại Cao Bằng, Tuyên Quang, Nam Định, Nghệ An, Ninh Thuận.",
+        },
+
+        {
+          time: "2/9/1945",
+          description:
+            "Tại Quảng trường Ba Đình, Hồ Chí Minh thay mặt Chính phủ lâm thời đọc bản Tuyên ngôn Độc lập, khai sinh nước Việt Nam Dân chủ Cộng hòa.",
+          image: "https://mediafile.qdnd.vn//images/2025/8/22/11.jpg",
+        },
+      ];
+
+      const timelineCircle = document.querySelector(".timeline-circle");
+      const eventCount = eventsData.length;
+      const popup = document.getElementById("popup");
+
+      eventsData.forEach((ev, i) => {
+        const div = document.createElement("div");
+        div.className = "event";
+        const angleStep = 360 / eventCount;
+        const angle = i * angleStep;
+        const radius = 200;
+        div.style.transform = `rotate(${angle}deg) translate(370px) rotate(${-angle}deg)`;
+        div.innerHTML = `<h4>${ev.time}</h4>`;
+
+        div.addEventListener("mouseenter", (e) => {
+          popup.innerHTML = `${ev.image ? `<img src="${ev.image}">` : ""}<p>${
+            ev.description
+          }</p>`;
+          popup.style.opacity = "1";
+          const rect = e.target.getBoundingClientRect();
+          popup.style.left = rect.right + 10 + "px";
+          popup.style.top = rect.top + "px";
+        });
+
+        div.addEventListener("mouseleave", () => {
+          popup.style.opacity = "0";
+        });
+
+        timelineCircle.appendChild(div);
+      });
+    </script>
+  </body>
+</html>
